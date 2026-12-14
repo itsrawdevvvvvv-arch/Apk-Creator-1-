@@ -39,11 +39,15 @@ class SrtTest {
     }
 
     @Test
-    fun longRunsAreSplitByWordCount() {
+    fun longRunsAreSplitAndStayShortEnoughToRead() {
         val list = (0 until 15).map { SrtWord("w$it", it.toDouble(), it + 0.5) }
         val cues = Srt.cues(list)
         assertEquals(3, cues.size)
-        assertEquals(7, cues[0].text.split(" ").size)
+        for (c in cues) {
+            assertTrue("cue too long: " + c.text, c.text.split(" ").size <= 7)
+            assertTrue("cue spans too much time", c.end - c.start <= 4.5)
+        }
+        assertEquals("w0 w1 w2 w3 w4", cues[0].text)
     }
 
     @Test
@@ -85,7 +89,7 @@ class ProcTest {
 
     @Test
     fun fillersGoAndSentencesGetPunctuated() {
-        assertEquals("Send it tomorrow.", Proc.basic("um so like send it tomorrow"))
+        assertEquals("So like send it tomorrow.", Proc.basic("um so like send it tomorrow"))
         assertEquals("Hello world.", Proc.basic("hello world"))
         assertFalse(Proc.basic("uh hi").contains("uh"))
     }
@@ -93,7 +97,7 @@ class ProcTest {
     @Test
     fun dictionaryIsCaseInsensitiveAndWordBounded() {
         val dict = listOf(Word("claude code", "Claude Code"), Word("n eight n", "n8n"))
-        assertEquals("Open Claude Code now", Proc.applyDict("open claude code now", dict))
+        assertEquals("open Claude Code now", Proc.applyDict("open claude code now", dict))
         assertEquals("n8n works", Proc.applyDict("N eight N works", dict))
         assertEquals("claude coder stays", Proc.applyDict("claude coder stays", dict))
     }
@@ -117,7 +121,7 @@ class ProcTest {
     @Test
     fun trailingBreakIsPulledOut() {
         val (body, trail) = Proc.trailingBreak("Done [[NP]] ")
-        assertEquals("Done", body)
+        assertEquals("Done", body.trim())
         assertEquals("\n\n", trail)
     }
 

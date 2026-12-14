@@ -31,6 +31,14 @@ jobs:
       - name: Test and compile
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace --no-daemon
 
+      - name: Test details
+        if: failure()
+        run: |
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            grep -o 'testcase name="[^"]*"' "$f" | head -40
+            grep -A3 "<failure" "$f" | head -60
+          done
+
       - name: Collect APK
         run: |
           mkdir -p out
