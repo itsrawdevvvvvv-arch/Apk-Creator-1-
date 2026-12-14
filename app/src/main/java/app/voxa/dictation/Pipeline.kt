@@ -21,8 +21,9 @@ object Pipeline {
         val hint = st.dict.joinToString(", ") { it.to }
             .replace(Regex("[^\\w ,.\\-]"), "")
             .take(400)
-        Dictation.status = "Transcribing…"
-        val raw = Groq.transcribe(cfg.groqKey, wav, cfg.lang, hint)
+        Dictation.status = if (cfg.translate) "Turning Hindi into English…" else "Transcribing…"
+        val raw = if (cfg.translate) Groq.translateToEnglish(cfg.groqKey, wav, hint)
+        else Groq.transcribe(cfg.groqKey, wav, cfg.lang, hint)
         if (raw.isBlank()) throw IOException("Heard nothing. Check your microphone.")
         Log.d("Voxa", "heard in ${secs}s: $raw")
         return finish(c, raw, secs)

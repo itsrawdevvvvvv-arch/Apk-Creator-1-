@@ -21,9 +21,9 @@ android {
         applicationId = "app.voxa.dictation"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-        buildConfigField("String", "BUILD_STAMP", "\"1.0 · $stamp\"")
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("String", "BUILD_STAMP", "\"1.1 · $stamp\"")
     }
 
     buildFeatures {

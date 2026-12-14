@@ -1,12 +1,16 @@
 package app.voxa.dictation.ui
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,11 +38,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,14 +55,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +68,7 @@ import app.voxa.dictation.BuildConfig
 import app.voxa.dictation.Deliver
 import app.voxa.dictation.Dictation
 import app.voxa.dictation.Entry
+import app.voxa.dictation.FileJob
 import app.voxa.dictation.MODES
 import app.voxa.dictation.PasteAccessibilityService
 import app.voxa.dictation.Proc
@@ -83,236 +81,235 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-val NAV = listOf(
-    "home" to "Home",
-    "features" to "Features",
-    "history" to "History",
-    "style" to "Style",
-    "dict" to "Dictionary",
-    "snips" to "Snippets",
-    "settings" to "Settings"
+val TABS = listOf(
+    Triple("home", "Home", "home"),
+    Triple("files", "Subtitles", "files"),
+    Triple("history", "History", "history"),
+    Triple("words", "Words", "words"),
+    Triple("settings", "Settings", "settings")
 )
 
 val LANGS = listOf(
     "en" to "English", "auto" to "Auto", "hi" to "Hindi", "bn" to "Bengali", "ta" to "Tamil",
     "te" to "Telugu", "mr" to "Marathi", "gu" to "Gujarati", "kn" to "Kannada", "ml" to "Malayalam",
     "pa" to "Punjabi", "ur" to "Urdu", "es" to "Spanish", "fr" to "French", "de" to "German",
-    "pt" to "Portuguese", "it" to "Italian", "nl" to "Dutch", "ru" to "Russian", "ar" to "Arabic",
-    "zh" to "Chinese", "ja" to "Japanese", "ko" to "Korean", "id" to "Indonesian", "tr" to "Turkish"
+    "pt" to "Portuguese", "it" to "Italian", "ru" to "Russian", "ar" to "Arabic", "zh" to "Chinese",
+    "ja" to "Japanese", "ko" to "Korean", "id" to "Indonesian", "tr" to "Turkish"
 )
+
+/* ----------------------------------------------------------------- root */
 
 @Composable
 fun Root(onBubbleToggle: (Boolean) -> Unit) {
     var tab by remember { mutableStateOf("home") }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
-        val wide = maxWidth > 720.dp
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
-                Sidebar(tab) { tab = it }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Screen(tab, { tab = it }, onBubbleToggle)
-                }
-            }
+    var showHow by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
+        if (showHow) {
+            HowToScreen(onBack = { showHow = false })
         } else {
-            Column(Modifier.fillMaxSize()) {
-                TopTabs(tab) { tab = it }
-                Box(Modifier.weight(1f)) {
-                    Screen(tab, { tab = it }, onBubbleToggle)
+            Box(Modifier.fillMaxSize().padding(bottom = 96.dp)) {
+                when (tab) {
+                    "files" -> FilesScreen()
+                    "history" -> HistoryScreen()
+                    "words" -> WordsScreen()
+                    "settings" -> SettingsScreen(onBubbleToggle, onHow = { showHow = true })
+                    else -> HomeScreen(onHow = { showHow = true }, onTab = { tab = it })
                 }
             }
+            BottomBar(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
         }
     }
 }
 
 @Composable
-fun Screen(tab: String, onTab: (String) -> Unit, onBubbleToggle: (Boolean) -> Unit) {
-    when (tab) {
-        "features" -> FeaturesScreen()
-        "history" -> HistoryScreen()
-        "style" -> StyleScreen()
-        "dict" -> DictScreen()
-        "snips" -> SnipScreen()
-        "settings" -> SettingsScreen(onBubbleToggle)
-        else -> HomeScreen(onTab)
-    }
-}
-
-@Composable
-fun Sidebar(tab: String, onPick: (String) -> Unit) {
-    Column(
-        Modifier.width(220.dp).fillMaxHeight().background(Plane).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+fun BottomBar(tab: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(Color(0xF2151115))
+            .border(1.dp, Line, RoundedCornerShape(30.dp))
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Brand()
-        NAV.forEach { (id, name) -> NavItem(id == tab, name) { onPick(id) } }
-        Spacer(Modifier.weight(1f))
-        EngineFooter()
-    }
-}
-
-@Composable
-fun TopTabs(tab: String, onPick: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Plane)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Brand()
-            NAV.forEach { (id, name) ->
+        TABS.forEach { (id, label, icon) ->
+            val on = id == tab
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (on) Color(0xFF2B1424) else Color.Transparent)
+                    .clickable { onPick(id) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NavIcon(icon, if (on) Pink else Mute, 21)
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    name,
-                    color = if (id == tab) Pink else Ink,
-                    fontWeight = if (id == tab) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (id == tab) Color(0xFF2B1424) else Color.Transparent)
-                        .clickable { onPick(id) }
-                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                    label,
+                    fontSize = 10.sp,
+                    color = if (on) Pink else Mute,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
     }
 }
 
-@Composable
-fun Brand() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 14.dp)
-    ) {
-        Box(
-            Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(Pink),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(Bg))
-        }
-        Spacer(Modifier.width(9.dp))
-        Text("Voxa", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink)
-    }
-}
+/* ----------------------------------------------------------------- home */
 
 @Composable
-fun NavItem(active: Boolean, label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) Pink else Ink,
-        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-        fontSize = 15.sp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) Color(0xFF2B1424) else Color.Transparent)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    )
-}
-
-@Composable
-fun EngineFooter() {
+fun HomeScreen(onHow: () -> Unit, onTab: (String) -> Unit) {
+    val phase = Dictation.phase
     val st = Store.state
-    val ok = Regex("^[A-Za-z0-9_\\-]{20,}$").matches(st.cfg.groqKey)
-    Column(Modifier.padding(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) Pink else Mute))
-            Spacer(Modifier.width(6.dp))
-            Text(if (ok) "Groq Whisper" else "Add a Groq key", fontSize = 13.sp, color = Ink)
-        }
-        Text(MODES.firstOrNull { it.id == st.cfg.mode }?.n ?: "", fontSize = 12.sp, color = Mute)
-    }
-}
 
-/* ------------------------------------------------------------------ home */
-
-@Composable
-fun HomeScreen(onTab: (String) -> Unit) {
-    val st = Store.state
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { Console() }
-        item { UsageBlock() }
-        item { StatsRow() }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Latest", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text("Voxa", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
-                if (st.hist.size > 4) Text(
-                    "All",
-                    fontSize = 13.sp,
-                    color = Mute,
-                    modifier = Modifier.clickable { onTab("history") }.padding(6.dp)
-                )
+                StatusPill(phase)
             }
         }
-        if (st.hist.isEmpty()) {
-            item { EmptyBox("Nothing yet. Your first dictation shows up here.") }
-        } else {
-            items(st.hist.take(4)) { e -> EntryRow(e) }
+        item { TalkPad() }
+        if (Dictation.live.isNotBlank()) item { LastTextCard() }
+        item { ModeRow() }
+        item { StatsStrip() }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, Line, RoundedCornerShape(18.dp))
+                    .clickable { onHow() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("How Voxa works", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text("Nine things you can say", fontSize = 12.sp, color = Mute)
+                }
+                Text("›", fontSize = 22.sp, color = Pink)
+            }
         }
-        item { Spacer(Modifier.height(6.dp)) }
+        if (st.hist.isNotEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "See all",
+                        fontSize = 13.sp,
+                        color = Mute,
+                        modifier = Modifier.clickable { onTab("history") }.padding(6.dp)
+                    )
+                }
+            }
+            items(st.hist.take(2)) { e -> EntryRow(e) }
+        }
     }
 }
 
 @Composable
-fun Console() {
+fun StatusPill(phase: String) {
+    val (label, dot) = when (phase) {
+        "rec" -> "Listening" to Pink
+        "busy" -> "Working" to Alarm
+        else -> "Ready" to Mute
+    }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Plane)
+            .border(1.dp, Line, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(7.dp))
+        Text(label, fontSize = 12.sp, color = Ink)
+    }
+}
+
+@Composable
+fun TalkPad() {
+    val phase = Dictation.phase
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.radialGradient(
                     colors = listOf(Color(0xFF3D1029), Color(0xFF170B13), Bg),
-                    radius = 1200f
+                    radius = 1300f
                 )
             )
-            .border(1.dp, Color(0xFF4A1D38), RoundedCornerShape(20.dp))
-            .padding(20.dp)
+            .border(1.dp, Color(0xFF4A1D38), RoundedCornerShape(28.dp))
+            .padding(vertical = 26.dp, horizontal = 18.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            TalkKey()
+            BigMic()
             Spacer(Modifier.height(18.dp))
             Text(
-                Dictation.status,
-                fontSize = 25.sp,
+                when (phase) {
+                    "rec" -> "Listening…"
+                    "busy" -> "Working…"
+                    else -> "Tap to talk"
+                },
+                fontSize = 26.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Ink,
+                color = Ink
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when (phase) {
+                    "rec" -> "Tap again when you are done"
+                    "busy" -> Dictation.status
+                    else -> "Speak, then tap again. Your words appear in the app you were typing in."
+                },
+                fontSize = 13.sp,
+                color = Mute,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Waveform()
-            Spacer(Modifier.height(12.dp))
-            Text(
-                if (Dictation.live.isBlank())
-                    "Hold the key, speak, let go. Clean text lands in whatever field has focus."
-                else Dictation.live,
-                fontSize = 15.sp,
-                color = Color(0xFFE0CFD9),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(16.dp))
-            ModeChips()
         }
     }
 }
 
 @Composable
-fun TalkKey() {
+fun BigMic() {
     val ctx = LocalContext.current
     val phase = Dictation.phase
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val ring by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "ring"
+    )
+    val scale = if (phase == "rec") ring else 1f
     val bg = when (phase) {
         "rec" -> Color.White
         "busy" -> Color(0xFF6B3554)
         else -> Pink
     }
     val tint = if (phase == "rec") Pink else Color.White
+
     Box(
         Modifier
-            .size(148.dp)
+            .size(156.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(Color(0x33FF2E93))
+            .padding(12.dp)
             .clip(CircleShape)
             .background(bg)
             .pointerInput(Unit) {
@@ -351,7 +348,7 @@ fun TalkKey() {
 @Composable
 fun Waveform() {
     val wave = Dictation.wave
-    Canvas(Modifier.fillMaxWidth().height(62.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(46.dp)) {
         val n = wave.size
         if (n == 0) return@Canvas
         val gap = 3.dp.toPx()
@@ -370,183 +367,211 @@ fun Waveform() {
 }
 
 @Composable
-fun ModeChips() {
-    val st = Store.state
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        MODES.forEach { m ->
-            val on = st.cfg.mode == m.id
-            Text(
-                m.n,
-                fontSize = 13.sp,
-                color = if (on) Color.White else Ink,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) Pink else Color.Transparent)
-                    .border(1.dp, if (on) Pink else Color(0xFF5A3350), RoundedCornerShape(50))
-                    .clickable { Store.update { s -> s.copy(cfg = s.cfg.copy(mode = m.id)) } }
-                    .padding(horizontal = 13.dp, vertical = 7.dp)
-            )
+fun LastTextCard() {
+    val ctx = LocalContext.current
+    VCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Your text", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Spacer(Modifier.weight(1f))
+            CopyChip { Deliver.copy(ctx, Dictation.live) }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(Dictation.live, fontSize = 15.sp, color = Ink)
     }
 }
 
 @Composable
-fun UsageBlock() {
+fun ModeRow() {
     val st = Store.state
-    val now = System.currentTimeMillis()
-    val hour = st.use.filter { now - it.t < 3_600_000L }.sumOf { it.secs }
-    val day = st.use.filter { now - it.t < 86_400_000L }.sumOf { it.secs }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        UsageBar("Last hour", hour, 7200.0)
-        UsageBar("Last 24 hours", day, 28800.0)
-        Text(
-            "Groq free-tier audio limit (7,200 s/hour, 28,800 s/day). Your plan may differ.",
-            fontSize = 12.sp,
-            color = Mute
-        )
-    }
-}
-
-@Composable
-fun UsageBar(label: String, used: Double, cap: Double) {
-    val frac = (used / cap).coerceIn(0.0, 1.0).toFloat()
     Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 13.sp, color = Mute, modifier = Modifier.width(104.dp))
-            Box(
-                Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(6.dp)).background(Plane)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(frac)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (frac > 0.85f) Alarm else Pink)
-                )
+        Text("Style", fontSize = 13.sp, color = Mute, modifier = Modifier.padding(bottom = 8.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MODES.forEach { m ->
+                Chip(m.n, st.cfg.mode == m.id) {
+                    Store.update { s -> s.copy(cfg = s.cfg.copy(mode = m.id)) }
+                }
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "${used.toInt()}s / ${(cap / 60).toInt()}m",
-                fontSize = 12.sp,
-                color = Mute,
-                modifier = Modifier.width(96.dp),
-                textAlign = TextAlign.End
-            )
         }
     }
 }
 
 @Composable
-fun StatsRow() {
+fun StatsStrip() {
     val st = Store.state
     val now = System.currentTimeMillis()
     val week = st.hist.filter { now - it.t < 7 * 86_400_000L }
     val wordsWeek = week.sumOf { it.words }
     val secsAll = st.hist.sumOf { it.secs }
     val wordsAll = st.hist.sumOf { it.words }
-    val wpm = if (secsAll > 0) (wordsAll / (secsAll / 60.0)).toInt() else 0
     val savedMin = if (secsAll > 0) ((wordsAll / 40.0) - (secsAll / 60.0)).toInt().coerceAtLeast(0) else 0
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCell("$wordsWeek", "words this week", Modifier.weight(1f))
-        StatCell("$wpm", "avg words / min", Modifier.weight(1f))
-        StatCell("${savedMin}m", "saved vs typing", Modifier.weight(1f))
-        StatCell("${st.hist.size}", "dictations", Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatCard("$wordsWeek", "words this week", Modifier.weight(1f))
+        StatCard("${st.hist.size}", "dictations", Modifier.weight(1f))
+        StatCard("${savedMin}m", "saved", Modifier.weight(1f))
     }
 }
 
 @Composable
-fun StatCell(big: String, small: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(big, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+fun StatCard(big: String, small: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Card)
+            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .padding(12.dp)
+    ) {
+        Text(big, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
         Text(small, fontSize = 11.sp, color = Mute)
     }
 }
 
-/* -------------------------------------------------------------- features */
-
-data class Feature(val num: String, val title: String, val body: String, val tryIt: String)
-
-val FEATURES = listOf(
-    Feature(
-        "01", "Hold the bubble",
-        "Hold the floating key, speak, let go. Voxa types the clean text into whatever field has focus.",
-        "Turn on the bubble in Settings, then hold it over any app."
-    ),
-    Feature(
-        "02", "Hands-free",
-        "For long dictation: quick-tap the bubble to lock recording on, tap again to finish.",
-        "Tap, tap, talk as long as you want, tap."
-    ),
-    Feature(
-        "03", "Auto clean-up",
-        "Removes ums and false starts, adds punctuation and capital letters.",
-        "\"um so like send it tomorrow\" becomes \"Send it tomorrow.\""
-    ),
-    Feature(
-        "04", "Backtrack",
-        "Change your mind mid-sentence. Voxa keeps only the correction.",
-        "\"Coffee at 2, actually 3\" becomes \"Coffee at 3.\""
-    ),
-    Feature(
-        "05", "Smart lists",
-        "Say numbers or \"first, second\" and Voxa writes a numbered list.",
-        "\"one eggs two milk three bread\" becomes a 3-line list."
-    ),
-    Feature(
-        "06", "Voice commands",
-        "Say \"new line\" or \"new paragraph\" for breaks. End with \"press enter\" to add a line break after the text.",
-        "\"Sounds good new line thanks press enter\""
-    ),
-    Feature(
-        "07", "Command Mode",
-        "Select text in any app, hold the bubble and say \"Hey Voxa\" plus an instruction. Voxa rewrites the selection. With nothing selected, it writes new text.",
-        "\"Hey Voxa, make this more formal\""
-    ),
-    Feature(
-        "08", "Dictionary & snippets",
-        "Teach Voxa names it keeps mishearing, and phrases that expand into whole blocks.",
-        "\"my booking link\" becomes your calendar URL."
-    ),
-    Feature(
-        "09", "Styles",
-        "Clean, Email, Chat, AI prompt, Notes, Custom or Raw. Pick the voice before you speak.",
-        "Tap a chip on Home."
-    )
-)
+/* -------------------------------------------------------------- subtitles */
 
 @Composable
-fun FeaturesScreen() {
+fun FilesScreen() {
+    val ctx = LocalContext.current
+    var english by remember { mutableStateOf(true) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) {
+                // not every provider grants persistable access; reading still works now
+            }
+            FileJob.reset()
+            FileJob.run(ctx, uri, english)
+        }
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column {
-                Text("Features", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text("Audio to subtitles", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Text(
-                    "Everything Voxa can do, and how to use it. Hold the bubble to try any of these.",
-                    fontSize = 14.sp,
+                    "Pick a recording. Voxa writes an English .srt file you can save to your phone.",
+                    fontSize = 13.sp,
                     color = Mute,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         }
-        items(FEATURES) { f ->
+
+        item {
             VCard {
-                Text(f.num + "  " + f.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(6.dp))
-                Text(f.body, fontSize = 14.sp, color = Mute)
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    Box(Modifier.width(3.dp).height(34.dp).background(Pink))
-                    Spacer(Modifier.width(9.dp))
-                    Text(f.tryIt, fontSize = 14.sp, color = Ink)
+                Text("1. Choose your file", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Spacer(Modifier.height(4.dp))
+                Text("MP3, WAV, M4A, OGG, FLAC, MP4 or WebM · up to 25 MB", fontSize = 12.sp, color = Mute)
+                Spacer(Modifier.height(12.dp))
+                VButton("Choose an audio file", primary = true, modifier = Modifier.fillMaxWidth()) {
+                    picker.launch(arrayOf("audio/*", "video/mp4"))
+                }
+                if (FileJob.name.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(FileJob.name, fontSize = 13.sp, color = Ink)
+                    Text(
+                        String.format(Locale.US, "%.1f MB", FileJob.sizeMb),
+                        fontSize = 12.sp,
+                        color = Mute
+                    )
                 }
             }
+        }
+
+        item {
+            VCard {
+                ToggleRow(
+                    "Write subtitles in English",
+                    "Hindi or any other language is translated, never left in its own script",
+                    english
+                ) { english = it }
+            }
+        }
+
+        if (FileJob.busy) {
+            item {
+                VCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = Pink, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            FileJob.status.ifBlank { "Working…" },
+                            fontSize = 14.sp,
+                            color = Ink
+                        )
+                    }
+                }
+            }
+        }
+
+        if (FileJob.error.isNotBlank()) {
+            item {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF2A1420))
+                        .border(1.dp, Alarm, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
+                ) {
+                    Text("Something went wrong", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Alarm)
+                    Spacer(Modifier.height(4.dp))
+                    Text(FileJob.error, fontSize = 13.sp, color = Ink)
+                }
+            }
+        }
+
+        if (FileJob.srt.isNotBlank()) {
+            item {
+                VCard {
+                    Text(
+                        FileJob.cueCount.toString() + " subtitles ready",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
+                    if (FileJob.note.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(FileJob.note, fontSize = 12.sp, color = Mute)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        FileJob.srt.lines().take(9).joinToString("\n"),
+                        fontSize = 12.sp,
+                        color = Mute
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VButton("Save to phone", primary = true, modifier = Modifier.weight(1f)) {
+                            FileJob.save(ctx)
+                        }
+                        VButton("Share", modifier = Modifier.weight(1f)) { FileJob.share(ctx) }
+                    }
+                    if (FileJob.saved.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TickIcon(Pink, 14.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(FileJob.saved, fontSize = 12.sp, color = Pink)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Word by word timings come from Whisper, so the subtitles stay in sync. " +
+                    "Long recordings take a minute — keep Voxa open.",
+                fontSize = 12.sp,
+                color = Mute
+            )
         }
     }
 }
@@ -558,28 +583,35 @@ fun whenText(t: Long): String =
 
 @Composable
 fun EntryRow(e: Entry) {
-    val cb = LocalClipboardManager.current
+    val ctx = LocalContext.current
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Card)
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .border(1.dp, Line, RoundedCornerShape(18.dp))
             .padding(14.dp)
     ) {
         Text(e.out, fontSize = 15.sp, color = Ink)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${whenText(e.t)} · ${MODES.firstOrNull { it.id == e.mode }?.n ?: e.mode} · " +
-                    "${e.words} words · ${"%.1f".format(e.secs)}s",
-                fontSize = 12.sp,
+                whenText(e.t) + " · " + (MODES.firstOrNull { it.id == e.mode }?.n ?: e.mode),
+                fontSize = 11.sp,
                 color = Mute,
                 modifier = Modifier.weight(1f)
             )
-            SmallButton("Copy") { cb.setText(AnnotatedString(e.out)) }
-            Spacer(Modifier.width(6.dp))
-            SmallButton("✕") { Store.deleteEntry(e.t) }
+            CopyChip { Deliver.copy(ctx, e.out) }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Delete",
+                fontSize = 12.sp,
+                color = Mute,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { Store.deleteEntry(e.t) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
         }
     }
 }
@@ -590,168 +622,184 @@ fun HistoryScreen() {
     var q by remember { mutableStateOf("") }
     val list = if (q.isBlank()) st.hist
     else st.hist.filter { it.out.contains(q, true) || it.raw.contains(q, true) }
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Column {
-                Text("History", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text("History", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(10.dp))
-                VField(q, { q = it }, "Search your dictations")
+                VField(q, { q = it }, "Search what you said")
             }
         }
         if (list.isEmpty()) {
-            item { EmptyBox(if (q.isBlank()) "No history yet." else "No matches.") }
+            item { EmptyBox(if (q.isBlank()) "Nothing here yet. Your first dictation shows up here." else "No matches.") }
         } else {
             items(list) { e -> EntryRow(e) }
         }
     }
 }
 
-/* ----------------------------------------------------------------- style */
+/* ----------------------------------------------------------------- words */
 
 @Composable
-fun StyleScreen() {
+fun WordsScreen() {
+    var seg by remember { mutableStateOf("style") }
     val st = Store.state
+
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Column {
-                Text("Style", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text("Words", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
                 Text(
-                    "How Voxa writes what you say. Cleanup runs on Groq after the transcript.",
-                    fontSize = 14.sp,
+                    "How Voxa spells your names, and the phrases you use every day.",
+                    fontSize = 13.sp,
                     color = Mute,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                 )
-            }
-        }
-        items(MODES) { m ->
-            val on = st.cfg.mode == m.id
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (on) Color(0xFF2B1424) else Card)
-                    .border(1.dp, if (on) Pink else Line, RoundedCornerShape(14.dp))
-                    .clickable { Store.update { s -> s.copy(cfg = s.cfg.copy(mode = m.id)) } }
-                    .padding(14.dp)
-            ) {
-                Text(m.n, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) Pink else Ink)
-                Spacer(Modifier.height(4.dp))
-                Text(m.d, fontSize = 13.sp, color = Mute)
-                if (m.id == "custom") {
-                    Spacer(Modifier.height(10.dp))
-                    VArea(st.cfg.custom, { v -> Store.update { s -> s.copy(cfg = s.cfg.copy(custom = v)) } },
-                        "Your instructions to the model")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Plane)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("style" to "Style", "dict" to "Names", "snips" to "Phrases").forEach { (id, label) ->
+                        val on = seg == id
+                        Text(
+                            label,
+                            fontSize = 13.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (on) Ink else Mute,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (on) Card else Color.Transparent)
+                                .clickable { seg = id }
+                                .padding(vertical = 9.dp)
+                        )
+                    }
                 }
             }
         }
-    }
-}
 
-/* ------------------------------------------------------------ dictionary */
-
-@Composable
-fun DictScreen() {
-    val st = Store.state
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Column {
-                Text("Dictionary", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text(
-                    "Heard as → Write as. Also sent to Whisper as a hint, so names come out right the first time.",
-                    fontSize = 14.sp,
-                    color = Mute,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
-                )
+        if (seg == "style") {
+            items(MODES) { m ->
+                val on = st.cfg.mode == m.id
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Color(0xFF2B1424) else Card)
+                        .border(1.dp, if (on) Pink else Line, RoundedCornerShape(18.dp))
+                        .clickable { Store.update { s -> s.copy(cfg = s.cfg.copy(mode = m.id)) } }
+                        .padding(15.dp)
+                ) {
+                    Text(m.n, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) Pink else Ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text(m.d, fontSize = 13.sp, color = Mute)
+                    if (m.id == "custom") {
+                        Spacer(Modifier.height(10.dp))
+                        VArea(st.cfg.custom, { v ->
+                            Store.update { s -> s.copy(cfg = s.cfg.copy(custom = v)) }
+                        }, "Your instructions to the model")
+                    }
+                }
             }
         }
-        itemsIndexed(st.dict) { i, w ->
-            VCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        VField(w.from, { v ->
-                            Store.update { s ->
-                                s.copy(dict = s.dict.toMutableList().also { it[i] = it[i].copy(from = v) })
-                            }
-                        }, "Heard as")
-                        Spacer(Modifier.height(8.dp))
+
+        if (seg == "dict") {
+            item {
+                Text(
+                    "Heard as → Write as. Also sent to Whisper as a hint, so names come out right the first time.",
+                    fontSize = 12.sp,
+                    color = Mute
+                )
+            }
+            itemsIndexed(st.dict) { i, w ->
+                VCard {
+                    VField(w.from, { v ->
+                        Store.update { s ->
+                            s.copy(dict = s.dict.toMutableList().also { it[i] = it[i].copy(from = v) })
+                        }
+                    }, "Heard as")
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         VField(w.to, { v ->
                             Store.update { s ->
                                 s.copy(dict = s.dict.toMutableList().also { it[i] = it[i].copy(to = v) })
                             }
-                        }, "Write as")
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    SmallButton("✕") {
-                        Store.update { s -> s.copy(dict = s.dict.filterIndexed { j, _ -> j != i }) }
+                        }, "Write as", modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Remove",
+                            fontSize = 12.sp,
+                            color = Mute,
+                            modifier = Modifier
+                                .clickable {
+                                    Store.update { s -> s.copy(dict = s.dict.filterIndexed { j, _ -> j != i }) }
+                                }
+                                .padding(8.dp)
+                        )
                     }
                 }
             }
-        }
-        item {
-            VButton("Add word", primary = true) {
-                Store.update { s -> s.copy(dict = s.dict + Word("", "")) }
+            item {
+                VButton("Add a name", primary = true, modifier = Modifier.fillMaxWidth()) {
+                    Store.update { s -> s.copy(dict = s.dict + Word("", "")) }
+                }
             }
         }
-    }
-}
 
-/* -------------------------------------------------------------- snippets */
-
-@Composable
-fun SnipScreen() {
-    val st = Store.state
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Column {
-                Text("Snippets", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        if (seg == "snips") {
+            item {
                 Text(
-                    "Say the trigger, get the whole block. URLs and templates arrive intact.",
-                    fontSize = 14.sp,
-                    color = Mute,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                    "Say the short word, get the whole block. Links and templates arrive intact.",
+                    fontSize = 12.sp,
+                    color = Mute
                 )
             }
-        }
-        itemsIndexed(st.snips) { i, s ->
-            VCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    VField(s.trigger, { v ->
+            itemsIndexed(st.snips) { i, s ->
+                VCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        VField(s.trigger, { v ->
+                            Store.update { x ->
+                                x.copy(snips = x.snips.toMutableList().also { it[i] = it[i].copy(trigger = v) })
+                            }
+                        }, "When I say", modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Remove",
+                            fontSize = 12.sp,
+                            color = Mute,
+                            modifier = Modifier
+                                .clickable {
+                                    Store.update { x -> x.copy(snips = x.snips.filterIndexed { j, _ -> j != i }) }
+                                }
+                                .padding(8.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    VArea(s.text, { v ->
                         Store.update { x ->
-                            x.copy(snips = x.snips.toMutableList().also { it[i] = it[i].copy(trigger = v) })
+                            x.copy(snips = x.snips.toMutableList().also { it[i] = it[i].copy(text = v) })
                         }
-                    }, "Trigger", modifier = Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                    SmallButton("✕") {
-                        Store.update { x -> x.copy(snips = x.snips.filterIndexed { j, _ -> j != i }) }
-                    }
+                    }, "Write this instead")
                 }
-                Spacer(Modifier.height(8.dp))
-                VArea(s.text, { v ->
-                    Store.update { x ->
-                        x.copy(snips = x.snips.toMutableList().also { it[i] = it[i].copy(text = v) })
-                    }
-                }, "Text it expands to")
             }
-        }
-        item {
-            VButton("Add snippet", primary = true) {
-                Store.update { s -> s.copy(snips = s.snips + Snip("", "")) }
+            item {
+                VButton("Add a phrase", primary = true, modifier = Modifier.fillMaxWidth()) {
+                    Store.update { s -> s.copy(snips = s.snips + Snip("", "")) }
+                }
             }
         }
     }
@@ -760,7 +808,7 @@ fun SnipScreen() {
 /* -------------------------------------------------------------- settings */
 
 @Composable
-fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
+fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit, onHow: () -> Unit) {
     val ctx = LocalContext.current
     val st = Store.state
     var mic by remember { mutableStateOf(Dictation.hasMic(ctx)) }
@@ -782,53 +830,34 @@ fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
+
         item {
-            Text("Settings", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            VCard {
+                SectionTitle("Hindi to English", "Speak Hindi, read English")
+                ToggleRow(
+                    "Turn my Hindi into English",
+                    "Uses Whisper's translator. English speech is untouched.",
+                    st.cfg.translate
+                ) { v -> Store.update { s -> s.copy(cfg = s.cfg.copy(translate = v)) } }
+            }
         }
 
         item {
             VCard {
-                Text("Groq key", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Free at console.groq.com/keys. Your audio goes to Groq with your own key, nowhere else.",
-                    fontSize = 13.sp,
-                    color = Mute
-                )
-                Spacer(Modifier.height(10.dp))
+                SectionTitle("Groq key", "Free at console.groq.com/keys")
                 VField(
                     st.cfg.groqKey,
                     { v -> Store.update { s -> s.copy(cfg = s.cfg.copy(groqKey = v.trim())) } },
                     "gsk_…",
                     password = true
                 )
-            }
-        }
-
-        item {
-            VCard {
-                Text("Permissions", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(10.dp))
-                PermRow("Microphone", mic) {
-                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-                PermRow("Draw over other apps", overlay) {
-                    ctx.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + ctx.packageName)
-                        )
-                    )
-                }
-                PermRow("Auto-paste (Accessibility)", acc) {
-                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Without Accessibility, Voxa copies the text to your clipboard and shows it in a notification.",
+                    "Your audio goes to Groq with your own key, and nowhere else.",
                     fontSize = 12.sp,
                     color = Mute
                 )
@@ -837,33 +866,54 @@ fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
 
         item {
             VCard {
-                Text("Floating bubble", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                SectionTitle("Permissions", "Three taps and Voxa is fully awake")
+                PermRow("Microphone", mic) { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                PermRow("Draw over other apps", overlay) {
+                    ctx.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + ctx.packageName)
+                        )
+                    )
+                }
+                PermRow("Type into other apps", acc) {
+                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "A talk key that sits over every app. Hold to talk, quick-tap to lock, drag to move.",
-                    fontSize = 13.sp,
+                    "Without the last one, Voxa copies your text and shows it in a notification instead.",
+                    fontSize = 12.sp,
                     color = Mute
                 )
-                Spacer(Modifier.height(10.dp))
-                ToggleRow("Show the bubble", st.cfg.bubble) { on ->
-                    if (!on) BubbleService.off(ctx)
-                    onBubbleToggle(on)
-                    overlay = BubbleService.canDraw(ctx)
-                }
             }
         }
 
         item {
             VCard {
-                Text("Behaviour", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(10.dp))
-                ToggleRow("Type text into the focused field", st.cfg.autoPaste) { v ->
+                SectionTitle("Floating bubble", "A talk key that sits over every app")
+                ToggleRow("Show the bubble", null, st.cfg.bubble) { on ->
+                    if (!on) BubbleService.off(ctx)
+                    onBubbleToggle(on)
+                    overlay = BubbleService.canDraw(ctx)
+                }
+                Text(
+                    "Hold it to talk, quick-tap to lock, drag it anywhere.",
+                    fontSize = 12.sp,
+                    color = Mute
+                )
+            }
+        }
+
+        item {
+            VCard {
+                SectionTitle("Behaviour")
+                ToggleRow("Type text into the app you are in", null, st.cfg.autoPaste) { v ->
                     Store.update { s -> s.copy(cfg = s.cfg.copy(autoPaste = v)) }
                 }
-                ToggleRow("AI clean-up", st.cfg.aiClean) { v ->
+                ToggleRow("Tidy up with AI", null, st.cfg.aiClean) { v ->
                     Store.update { s -> s.copy(cfg = s.cfg.copy(aiClean = v)) }
                 }
-                ToggleRow("Notify after each dictation", st.cfg.notify) { v ->
+                ToggleRow("Notify after each dictation", null, st.cfg.notify) { v ->
                     Store.update { s -> s.copy(cfg = s.cfg.copy(notify = v)) }
                 }
             }
@@ -871,25 +921,15 @@ fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
 
         item {
             VCard {
-                Text("Language", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(8.dp))
+                SectionTitle("Spoken language", "Only used when Hindi to English is off")
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     LANGS.forEach { (code, name) ->
-                        val on = st.cfg.lang == code
-                        Text(
-                            name,
-                            fontSize = 13.sp,
-                            color = if (on) Color.White else Ink,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (on) Pink else Color.Transparent)
-                                .border(1.dp, if (on) Pink else Line, RoundedCornerShape(50))
-                                .clickable { Store.update { s -> s.copy(cfg = s.cfg.copy(lang = code)) } }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
+                        Chip(name, st.cfg.lang == code) {
+                            Store.update { s -> s.copy(cfg = s.cfg.copy(lang = code)) }
+                        }
                     }
                 }
             }
@@ -897,60 +937,56 @@ fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
 
         item {
             VCard {
-                Text("Command Mode", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Start a dictation with this word to treat the rest as an instruction instead of text.",
-                    fontSize = 13.sp,
-                    color = Mute
-                )
-                Spacer(Modifier.height(10.dp))
+                SectionTitle("Command word", "Say this first to edit instead of type")
                 VField(
                     st.cfg.wake,
                     { v -> Store.update { s -> s.copy(cfg = s.cfg.copy(wake = v)) } },
                     "Wake word"
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Say: \"Hey ${st.cfg.wake.ifBlank { "Voxa" }}, make this shorter\"", fontSize = 13.sp, color = Ink)
-            }
-        }
-
-        item {
-            VCard {
-                Text("Try it", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VButton("Copy test text") {
-                        Deliver.copy(ctx, "Hello from Voxa")
-                    }
-                    VButton("Start bubble") {
-                        if (BubbleService.canDraw(ctx)) BubbleService.on(ctx) else onBubbleToggle(true)
-                    }
-                }
-            }
-        }
-
-        item {
-            VCard {
-                Text("Data", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    "${st.hist.size} dictations · ${st.dict.size} dictionary words · ${st.snips.size} snippets. " +
-                        "Everything is stored on this phone.",
+                    "Select text anywhere, then say \"Hey " + st.cfg.wake.ifBlank { "Voxa" } + ", make this shorter\"",
+                    fontSize = 12.sp,
+                    color = Mute
+                )
+            }
+        }
+
+        item {
+            VCard {
+                SectionTitle("Usage today", "Groq free tier: 7,200 s/hour, 28,800 s/day")
+                val now = System.currentTimeMillis()
+                val hour = st.use.filter { now - it.t < 3_600_000L }.sumOf { it.secs }
+                val day = st.use.filter { now - it.t < 86_400_000L }.sumOf { it.secs }
+                UsageBar("Last hour", hour, 7200.0)
+                Spacer(Modifier.height(8.dp))
+                UsageBar("Last 24 h", day, 28800.0)
+            }
+        }
+
+        item {
+            VCard {
+                SectionTitle("Your data", "Everything stays on this phone")
+                Text(
+                    st.hist.size.toString() + " dictations · " + st.dict.size + " names · " +
+                        st.snips.size + " phrases",
                     fontSize = 13.sp,
                     color = Mute
                 )
                 Spacer(Modifier.height(10.dp))
-                VButton("Clear history") {
-                    Store.update { s -> s.copy(hist = emptyList(), use = emptyList()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VButton("Clear history") {
+                        Store.update { s -> s.copy(hist = emptyList(), use = emptyList()) }
+                    }
+                    VButton("How it works") { onHow() }
                 }
             }
         }
 
         item {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Text("Voxa for Android · build ${BuildConfig.BUILD_STAMP}", fontSize = 12.sp, color = Mute)
-                Spacer(Modifier.height(4.dp))
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text("Voxa for Android · build " + BuildConfig.BUILD_STAMP, fontSize = 12.sp, color = Mute)
+                Spacer(Modifier.height(3.dp))
                 Text(
                     "Hold a key. Speak. Let go. A port of the Windows app by the same name.",
                     fontSize = 12.sp,
@@ -964,141 +1000,146 @@ fun SettingsScreen(onBubbleToggle: (Boolean) -> Unit) {
 @Composable
 fun PermRow(label: String, granted: Boolean, onAsk: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(8.dp).clip(CircleShape).background(if (granted) Pink else Mute)
-        )
-        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(9.dp).clip(CircleShape).background(if (granted) Pink else Mute))
+        Spacer(Modifier.width(9.dp))
         Text(label, fontSize = 14.sp, color = Ink, modifier = Modifier.weight(1f))
-        if (!granted) SmallButton("Allow") { onAsk() }
-        else Text("On", fontSize = 12.sp, color = Mute)
+        if (granted) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TickIcon(Pink, 13.dp)
+                Spacer(Modifier.width(5.dp))
+                Text("On", fontSize = 12.sp, color = Mute)
+            }
+        } else {
+            VButton("Allow", primary = true) { onAsk() }
+        }
     }
 }
 
 @Composable
-fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, fontSize = 14.sp, color = Ink, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Pink,
-                uncheckedThumbColor = Mute,
-                uncheckedTrackColor = Plane,
-                uncheckedBorderColor = Line
+fun UsageBar(label: String, used: Double, cap: Double) {
+    val frac = (used / cap).coerceIn(0.0, 1.0).toFloat()
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 12.sp, color = Mute, modifier = Modifier.width(80.dp))
+            Box(
+                Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(5.dp)).background(Plane)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(frac)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (frac > 0.85f) Alarm else Pink)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                used.toInt().toString() + "s / " + (cap / 60).toInt() + "m",
+                fontSize = 11.sp,
+                color = Mute,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(84.dp)
             )
-        )
+        }
     }
 }
 
-/* ---------------------------------------------------------------- pieces */
+/* ------------------------------------------------------------------ how */
 
-@Composable
-fun VCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Card)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        content = content
+data class Feature(val num: String, val title: String, val body: String, val tryIt: String)
+
+val FEATURES = listOf(
+    Feature(
+        "01", "Tap and talk",
+        "Tap the big pink button, speak, tap again. Your words appear in the app you were typing in.",
+        "Try it in a message to yourself."
+    ),
+    Feature(
+        "02", "Hands-free",
+        "Tap once and keep talking. Voxa keeps listening until you tap again.",
+        "Good for long notes."
+    ),
+    Feature(
+        "03", "Hindi to English",
+        "Speak Hindi, read English. Turn it on in Settings.",
+        "\"कल मीटिंग है\" becomes \"The meeting is tomorrow.\""
+    ),
+    Feature(
+        "04", "Tidy sentences",
+        "Um, uh and false starts disappear. Punctuation and capitals appear.",
+        "\"um so like send it tomorrow\" becomes \"Send it tomorrow.\""
+    ),
+    Feature(
+        "05", "Change your mind",
+        "Correct yourself out loud and only the correction stays.",
+        "\"Coffee at 2, actually 3\" becomes \"Coffee at 3.\""
+    ),
+    Feature(
+        "06", "Lists",
+        "Say numbers or first, second, third and Voxa writes a list.",
+        "\"one eggs two milk three bread\" becomes a 3-line list."
+    ),
+    Feature(
+        "07", "Say where to break",
+        "\"new line\" and \"new paragraph\" add breaks. \"press enter\" adds one at the end.",
+        "\"Sounds good new line thanks press enter\""
+    ),
+    Feature(
+        "08", "Edit by talking",
+        "Select text in any app, then start with your command word.",
+        "\"Hey Voxa, make this more formal\""
+    ),
+    Feature(
+        "09", "Subtitles from audio",
+        "Pick any recording and get an English .srt saved to your phone.",
+        "Open the Subtitles tab."
     )
-}
-
-@Composable
-fun VButton(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = 14.sp,
-        color = if (primary) Color.White else Ink,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (primary) Pink else Bg)
-            .border(1.dp, if (primary) Pink else Line, RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    )
-}
-
-@Composable
-fun SmallButton(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = 13.sp,
-        color = Ink,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Line, RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    )
-}
-
-@Composable
-fun VField(
-    value: String,
-    onChange: (String) -> Unit,
-    hint: String,
-    modifier: Modifier = Modifier,
-    password: Boolean = false
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        placeholder = { Text(hint, color = Mute, fontSize = 14.sp) },
-        singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = RoundedCornerShape(10.dp),
-        colors = fieldColors(),
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-        modifier = modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-fun VArea(value: String, onChange: (String) -> Unit, hint: String) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        placeholder = { Text(hint, color = Mute, fontSize = 14.sp) },
-        minLines = 3,
-        shape = RoundedCornerShape(10.dp),
-        colors = fieldColors(),
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Ink,
-    unfocusedTextColor = Ink,
-    focusedBorderColor = Pink,
-    unfocusedBorderColor = Line,
-    cursorColor = Pink,
-    focusedContainerColor = Bg,
-    unfocusedContainerColor = Bg
 )
 
 @Composable
-fun EmptyBox(text: String) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
-            .padding(26.dp),
-        contentAlignment = Alignment.Center
+fun HowToScreen(onBack: () -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(text, fontSize = 14.sp, color = Mute, textAlign = TextAlign.Center)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "‹",
+                    fontSize = 30.sp,
+                    color = Pink,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onBack() }
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Column {
+                    Text("How Voxa works", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Nine things you can say", fontSize = 12.sp, color = Mute)
+                }
+            }
+        }
+        items(FEATURES) { f ->
+            VCard {
+                Text(f.num + "  " + f.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Spacer(Modifier.height(5.dp))
+                Text(f.body, fontSize = 13.sp, color = Mute)
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Box(Modifier.width(3.dp).height(30.dp).background(Pink))
+                    Spacer(Modifier.width(9.dp))
+                    Text(f.tryIt, fontSize = 13.sp, color = Ink)
+                }
+            }
+        }
+        item {
+            VButton("Back to the app", primary = true, modifier = Modifier.fillMaxWidth()) { onBack() }
+        }
     }
 }
 

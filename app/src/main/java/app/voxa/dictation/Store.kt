@@ -15,6 +15,7 @@ data class Cfg(
     val mode: String = "clean",
     val autoPaste: Boolean = true,
     val aiClean: Boolean = true,
+    val translate: Boolean = false,
     val notify: Boolean = false,
     val hands: Boolean = true,
     val bubble: Boolean = true,
@@ -96,7 +97,8 @@ object Store {
         put("cfg", JSONObject().apply {
             put("engine", s.cfg.engine); put("groqKey", s.cfg.groqKey); put("lang", s.cfg.lang)
             put("wake", s.cfg.wake); put("mode", s.cfg.mode); put("autoPaste", s.cfg.autoPaste)
-            put("aiClean", s.cfg.aiClean); put("notify", s.cfg.notify); put("hands", s.cfg.hands)
+            put("aiClean", s.cfg.aiClean); put("translate", s.cfg.translate)
+            put("notify", s.cfg.notify); put("hands", s.cfg.hands)
             put("bubble", s.cfg.bubble); put("custom", s.cfg.custom)
         })
         put("hist", JSONArray().apply {
@@ -129,6 +131,7 @@ object Store {
             mode = c.optString("mode", base.cfg.mode),
             autoPaste = c.optBoolean("autoPaste", base.cfg.autoPaste),
             aiClean = c.optBoolean("aiClean", base.cfg.aiClean),
+            translate = c.optBoolean("translate", base.cfg.translate),
             notify = c.optBoolean("notify", base.cfg.notify),
             hands = c.optBoolean("hands", base.cfg.hands),
             bubble = c.optBoolean("bubble", base.cfg.bubble),
