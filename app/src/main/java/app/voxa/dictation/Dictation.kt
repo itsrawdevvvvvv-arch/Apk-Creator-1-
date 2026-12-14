@@ -50,7 +50,7 @@ object Dictation {
         listeners -= f
     }
 
-    private fun setPhase(p: String) {
+    private fun moveTo(p: String) {
         phase = p
         listeners.toList().forEach { runCatching { it(p) } }
     }
@@ -86,7 +86,7 @@ object Dictation {
         wave = FloatArray(44) { 0f }
         note = ""
         status = "Listening…"
-        setPhase("rec")
+        moveTo("rec")
     }
 
     fun stop(c: Context) {
@@ -97,11 +97,11 @@ object Dictation {
         if (secs < 0.4) {
             status = "Ready to listen"
             say(c, "Too short — hold on a moment longer.")
-            setPhase("idle")
+            moveTo("idle")
             return
         }
         status = "Transcribing…"
-        setPhase("busy")
+        moveTo("busy")
         scope.launch {
             try {
                 val out = Pipeline.run(c, wav, secs)
@@ -111,7 +111,7 @@ object Dictation {
                 status = "Ready to listen"
                 say(c, e.message?.take(180) ?: "Something went wrong.")
             } finally {
-                setPhase("idle")
+                moveTo("idle")
             }
         }
     }
@@ -122,7 +122,7 @@ object Dictation {
         handsFree = false
         r.cancel()
         status = "Ready to listen"
-        setPhase("idle")
+        moveTo("idle")
     }
 
     fun elapsed(): Double = if (startedAt == 0L) 0.0 else (SystemClock.elapsedRealtime() - startedAt) / 1000.0
