@@ -27,6 +27,17 @@ Everything in the middle is a straight port:
 - History with word counts and seconds, usage bars against Groq's free-tier audio limits
 - AI cleanup on `openai/gpt-oss-20b`, `openai/gpt-oss-120b` for Email and Custom
 
+## What's new in 1.1
+
+- **Hindi to English.** Speak Hindi, read English. Settings → *Turn my Hindi into English* uses
+  Groq's `/audio/translations` endpoint (Whisper large-v3 — the turbo model cannot translate).
+- **Audio to subtitles.** The *Subtitles* tab takes any recording and writes a word-timed English
+  `.srt`, saved straight to `Downloads/Voxa` on your phone, or shared anywhere.
+- **A copy button you can trust.** It turns pink, pops, ticks and says *Copied* for a second,
+  with a haptic tap.
+- **A smaller, friendlier app.** Five tabs in a floating bottom pill — Home, Subtitles, History,
+  Words, Settings — one big talk button, and a plain-language "How Voxa works" screen.
+
 ## Install
 
 1. Download `voxa-android.apk` from
