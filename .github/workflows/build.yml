@@ -28,8 +28,8 @@ jobs:
       - name: Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: Compile
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+      - name: Test and compile
+        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace --no-daemon
 
       - name: Collect APK
         run: |
