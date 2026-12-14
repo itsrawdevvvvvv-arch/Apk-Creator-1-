@@ -52,8 +52,8 @@ object Pipeline {
             out = Groq.chat(cfg.groqKey, prompt, true)
                 ?: throw IOException("Command Mode could not reach Groq.")
         } else {
-            val vc = Proc.voiceCmds(raw)
-            var s = Proc.applySnips(Proc.applyDict(vc.s, st.dict), st.snips)
+            val (cmdText, wantEnter) = Proc.voiceCmds(raw)
+            var s = Proc.applySnips(Proc.applyDict(cmdText, st.dict), st.snips)
             val (body, trail) = Proc.trailingBreak(s)
             s = body
             val mode = MODES.firstOrNull { it.id == cfg.mode } ?: MODES[0]
@@ -78,6 +78,7 @@ object Pipeline {
                 if (ai != null) Proc.applyDict(ai, st.dict) else Proc.basic(s)
             }
             out = Proc.fixTokens(out) + trail
+            if (wantEnter) out += "\n"
         }
 
         val entry = Entry(

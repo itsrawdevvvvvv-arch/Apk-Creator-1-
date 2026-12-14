@@ -467,37 +467,58 @@ fun StatCell(big: String, small: String, modifier: Modifier = Modifier) {
 
 /* -------------------------------------------------------------- features */
 
+data class Feature(val num: String, val title: String, val body: String, val tryIt: String)
+
+val FEATURES = listOf(
+    Feature(
+        "01", "Hold the bubble",
+        "Hold the floating key, speak, let go. Voxa types the clean text into whatever field has focus.",
+        "Turn on the bubble in Settings, then hold it over any app."
+    ),
+    Feature(
+        "02", "Hands-free",
+        "For long dictation: quick-tap the bubble to lock recording on, tap again to finish.",
+        "Tap, tap, talk as long as you want, tap."
+    ),
+    Feature(
+        "03", "Auto clean-up",
+        "Removes ums and false starts, adds punctuation and capital letters.",
+        "\"um so like send it tomorrow\" becomes \"Send it tomorrow.\""
+    ),
+    Feature(
+        "04", "Backtrack",
+        "Change your mind mid-sentence. Voxa keeps only the correction.",
+        "\"Coffee at 2, actually 3\" becomes \"Coffee at 3.\""
+    ),
+    Feature(
+        "05", "Smart lists",
+        "Say numbers or \"first, second\" and Voxa writes a numbered list.",
+        "\"one eggs two milk three bread\" becomes a 3-line list."
+    ),
+    Feature(
+        "06", "Voice commands",
+        "Say \"new line\" or \"new paragraph\" for breaks. End with \"press enter\" to add a line break after the text.",
+        "\"Sounds good new line thanks press enter\""
+    ),
+    Feature(
+        "07", "Command Mode",
+        "Select text in any app, hold the bubble and say \"Hey Voxa\" plus an instruction. Voxa rewrites the selection. With nothing selected, it writes new text.",
+        "\"Hey Voxa, make this more formal\""
+    ),
+    Feature(
+        "08", "Dictionary & snippets",
+        "Teach Voxa names it keeps mishearing, and phrases that expand into whole blocks.",
+        "\"my booking link\" becomes your calendar URL."
+    ),
+    Feature(
+        "09", "Styles",
+        "Clean, Email, Chat, AI prompt, Notes, Custom or Raw. Pick the voice before you speak.",
+        "Tap a chip on Home."
+    )
+)
+
 @Composable
 fun FeaturesScreen() {
-    val cards = listOf(
-        Triple("01", "Hold the bubble") to
-            ("Hold the floating key, speak, let go. Voxa types the clean text into whatever field has focus." to
-                "Turn on the bubble in Settings, then hold it over any app."),
-        Triple("02", "Hands-free") to
-            ("For long dictation: quick-tap the bubble to lock recording on, tap again to finish." to
-                "Tap, tap, talk as long as you want, tap."),
-        Triple("03", "Auto clean-up") to
-            ("Removes ums and false starts, adds punctuation and capital letters." to
-                "\"um so like send it tomorrow\" becomes \"Send it tomorrow.\""),
-        Triple("04", "Backtrack") to
-            ("Change your mind mid-sentence. Voxa keeps only the correction." to
-                "\"Coffee at 2, actually 3\" becomes \"Coffee at 3.\""),
-        Triple("05", "Smart lists") to
-            ("Say numbers or \"first, second\" and Voxa writes a numbered list." to
-                "\"one eggs two milk three bread\" becomes a 3-line list."),
-        Triple("06", "Voice commands") to
-            ("Say \"new line\" or \"new paragraph\" for breaks. End with \"press enter\"." to
-                "\"Sounds good new line thanks press enter\""),
-        Triple("07", "Command Mode") to
-            ("Select text in any app, hold the bubble and say \"Hey Voxa\" plus an instruction. Voxa rewrites the selection. With nothing selected, it writes new text." to
-                "\"Hey Voxa, make this more formal\""),
-        Triple("08", "Dictionary & snippets") to
-            ("Teach Voxa names it keeps mishearing, and phrases that expand into whole blocks." to
-                "\"my booking link\" becomes your calendar URL."),
-        Triple("09", "Styles") to
-            ("Clean, Email, Chat, AI prompt, Notes, Custom or Raw. Pick the voice before you speak." to
-                "Tap a chip on Home.")
-    )
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -514,28 +535,16 @@ fun FeaturesScreen() {
                 )
             }
         }
-        items(cards) { c ->
+        items(FEATURES) { f ->
             VCard {
-                Text(
-                    "${c.first.first}  ${c.first.second}",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink
-                )
+                Text(f.num + "  " + f.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 Spacer(Modifier.height(6.dp))
-                Text(c.second.first, fontSize = 14.sp, color = Mute)
+                Text(f.body, fontSize = 14.sp, color = Mute)
                 Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(0.dp))
-                        .border(width = 0.dp, color = Color.Transparent)
-                ) {
-                    Row {
-                        Box(Modifier.width(3.dp).height(34.dp).background(Pink))
-                        Spacer(Modifier.width(9.dp))
-                        Text(c.second.second, fontSize = 14.sp, color = Ink)
-                    }
+                Row {
+                    Box(Modifier.width(3.dp).height(34.dp).background(Pink))
+                    Spacer(Modifier.width(9.dp))
+                    Text(f.tryIt, fontSize = 14.sp, color = Ink)
                 }
             }
         }
