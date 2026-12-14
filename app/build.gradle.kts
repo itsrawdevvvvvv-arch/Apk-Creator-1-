@@ -1,12 +1,17 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val stamp: String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", java.util.Locale.US)
-    .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-    .format(java.util.Date())
+val stamp: String = SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.US)
+    .apply { timeZone = TimeZone.getTimeZone("UTC") }
+    .format(Date())
 
 android {
     namespace = "app.voxa.dictation"
