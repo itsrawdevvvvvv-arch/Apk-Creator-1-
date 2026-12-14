@@ -1,0 +1,58 @@
+name: Build APK
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Compile
+        run: ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/voxa-android.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voxa-android-apk
+          path: out/voxa-android.apk
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Voxa for Android build ${{ github.run_number }}
+          body: |
+            Hold the bubble. Speak. Let go. Clean text lands in whatever field has focus.
+
+            Install `voxa-android.apk` on an Android 8.0+ phone, paste a free Groq key from
+            console.groq.com/keys, and allow the microphone, the floating bubble and (optionally)
+            the Voxa auto-paste accessibility service.
+          files: out/voxa-android.apk
+          prerelease: true

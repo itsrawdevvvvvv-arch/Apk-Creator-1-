@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voxa</string>
+    <string name="acc_label">Voxa auto-paste</string>
+    <string name="acc_desc">Lets Voxa type your finished dictation into the field that has focus, and read a selection for Command Mode. Voxa only touches the field you are already typing in, and only right after you speak.</string>
+</resources>
