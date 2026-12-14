@@ -29,7 +29,8 @@ Everything in the middle is a straight port:
 
 ## Install
 
-1. Download `voxa-android.apk` from the latest build (Releases, or the Actions artifact).
+1. Download `voxa-android.apk` from
+   [Releases](https://github.com/itsrawdevvvvvv-arch/Apk-Creator-1-/releases).
 2. Open it on the phone and allow installs from your browser or file manager when asked.
 3. Open Voxa, go to **Settings** and paste a free Groq key from
    [console.groq.com/keys](https://console.groq.com/keys).
